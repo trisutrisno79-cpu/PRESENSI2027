@@ -1,0 +1,29 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Background Circle/Rounded Square -->
+    <path
+        android:fillColor="#1565C0"
+        android:pathData="M24,10 L84,10 A14,14 0 0,1 98,24 L98,84 A14,14 0 0,1 84,98 L24,98 A14,14 0 0,1 10,84 L10,24 A14,14 0 0,1 24,10 Z" />
+    <!-- Calendar Body -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30,36 L78,36 A6,6 0 0,1 84,42 L84,78 A6,6 0 0,1 78,84 L30,84 A6,6 0 0,1 24,78 L24,42 A6,6 0 0,1 30,36 Z" />
+    <!-- Calendar Top Bar -->
+    <path
+        android:fillColor="#42A5F5"
+        android:pathData="M30,36 L78,36 A6,6 0 0,1 84,42 L84,48 L24,48 L24,42 A6,6 0 0,1 30,36 Z" />
+    <!-- Calendar Rings -->
+    <path
+        android:fillColor="#E3F2FD"
+        android:pathData="M36,28 L42,28 L42,40 L36,40 Z M66,28 L72,28 L72,40 L66,40 Z" />
+    <!-- Checkmark -->
+    <path
+        android:strokeColor="#2E7D32"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M38,65 L48,74 L70,54" />
+</vector>
