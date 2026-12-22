@@ -1,0 +1,12 @@
+{
+  "appId": "id.sch.smpn1tualang.presensi",
+  "appName": "Presensi SMPN 1 Tualang",
+  "webDir": "www",
+  "server": {
+    "url": "https://tesapp.smpn1tualang.id/",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
