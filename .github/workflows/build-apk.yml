@@ -1,4 +1,4 @@
-name: Build APK Presensi
+name: Build APK E-Presensi
 
 on:
   push:
@@ -12,6 +12,13 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Download Logo Aplikasi
+        run: |
+          mkdir -p app/src/main/res/drawable
+          curl -fSL --connect-timeout 15 --max-time 30 \
+            "https://smpn1tualang.sch.id/images/aplikasi/logo.png" \
+            -o app/src/main/res/drawable/logo.png || echo "Gagal unduh logo eksternal, pakai ikon cadangan"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -28,5 +35,5 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Presensi-SMPN1Tualang-APK
+          name: E-Presensi-SMPN1Tualang-APK
           path: app/build/outputs/apk/debug/app-debug.apk
