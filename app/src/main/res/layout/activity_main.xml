@@ -25,4 +25,74 @@
         android:progressTint="#1565C0"
         android:visibility="gone" />
 
+    <!-- Tampilan & animasi saat tidak ada koneksi internet -->
+    <LinearLayout
+        android:id="@+id/offlineLayout"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#F8FAFC"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="24dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/imgOfflineAnim"
+            android:layout_width="96dp"
+            android:layout_height="96dp"
+            android:contentDescription="Tidak ada koneksi internet"
+            android:src="@android:drawable/stat_notify_error"
+            android:tint="#1565C0" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Tidak Tersambung ke Internet"
+            android:textColor="#0F172A"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center"
+            android:text="Aktifkan Wi-Fi atau data seluler untuk menggunakan E-Presensi."
+            android:textColor="#475569"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/btnRetry"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="24dp"
+            android:backgroundTint="#1565C0"
+            android:text="Coba Sambungkan Ulang"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF" />
+
+        <Button
+            android:id="@+id/btnOpenSettings"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="10dp"
+            android:text="Buka Pengaturan Internet"
+            android:textAllCaps="false"
+            android:textColor="#1565C0" />
+
+        <TextView
+            android:id="@+id/tvAppInfo"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:gravity="center"
+            android:lineSpacingExtra="2dp"
+            android:text="E-Presensi • Tri Sutrisno, S.Kom\nGuru SMP Negeri 1 Tualang"
+            android:textColor="#64748B"
+            android:textSize="12sp" />
+
+    </LinearLayout>
+
 </RelativeLayout>
