@@ -1,3 +1,7 @@
 <resources>
-    <string name="app_name">Presensi SMPN 1 Tualang</string>
+    <string name="app_name">E-Presensi</string>
+    <string name="app_creator">Tri Sutrisno, S.Kom</string>
+    <string name="app_role">Guru SMP Negeri 1 Tualang</string>
+    <string name="app_email">trisutrisno79@guru.smp.belajar.id</string>
+    <string name="app_phone">081276534734</string>
 </resources>
