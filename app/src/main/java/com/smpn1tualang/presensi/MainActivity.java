@@ -10,7 +10,9 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.media.AudioManager;
 import android.net.ConnectivityManager;
+import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.net.NetworkInfo;
 import android.net.Uri;
 import android.nfc.NdefMessage;
 import android.nfc.NdefRecord;
@@ -18,7 +20,9 @@ import android.nfc.NfcAdapter;
 import android.nfc.Tag;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Parcelable;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.view.View;
 import android.view.animation.Animation;
@@ -44,11 +48,17 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
+import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -64,20 +74,29 @@ public class MainActivity extends AppCompatActivity {
     private boolean dialogShownForCurrentOffline = false;
 
     private ValueCallback<Uri[]> filePathCallback;
+    private Uri cameraPhotoUri;
+    private PermissionRequest pendingWebPermissionRequest;
+
     private NfcAdapter nfcAdapter;
     private PendingIntent nfcPendingIntent;
 
     private final ActivityResultLauncher<Intent> fileChooserLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
                 if (filePathCallback == null) return;
+
                 Uri[] results = null;
-                if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
-                    if (result.getData().getData() != null) {
-                        results = new Uri[]{result.getData().getData()};
+                if (result.getResultCode() == Activity.RESULT_OK) {
+                    Intent data = result.getData();
+                    if (data != null && data.getData() != null) {
+                        results = new Uri[]{data.getData()};
+                    } else if (cameraPhotoUri != null) {
+                        results = new Uri[]{cameraPhotoUri};
                     }
                 }
+
                 filePathCallback.onReceiveValue(results);
                 filePathCallback = null;
+                cameraPhotoUri = null;
             });
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -154,7 +173,38 @@ public class MainActivity extends AppCompatActivity {
 
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
-                runOnUiThread(() -> request.grant(request.getResources()));
+                runOnUiThread(() -> {
+                    boolean needsCamera = false;
+                    boolean needsAudio = false;
+                    for (String res : request.getResources()) {
+                        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res)) {
+                            needsCamera = true;
+                        } else if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
+                            needsAudio = true;
+                        }
+                    }
+
+                    List<String> missingPermissions = new ArrayList<>();
+                    if (needsCamera && ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CAMERA)
+                            != PackageManager.PERMISSION_GRANTED) {
+                        missingPermissions.add(Manifest.permission.CAMERA);
+                    }
+                    if (needsAudio && ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO)
+                            != PackageManager.PERMISSION_GRANTED) {
+                        missingPermissions.add(Manifest.permission.RECORD_AUDIO);
+                    }
+
+                    if (missingPermissions.isEmpty()) {
+                        request.grant(request.getResources());
+                    } else {
+                        pendingWebPermissionRequest = request;
+                        ActivityCompat.requestPermissions(
+                                MainActivity.this,
+                                missingPermissions.toArray(new String[0]),
+                                PERMISSION_REQUEST_CODE
+                        );
+                    }
+                });
             }
 
             @Override
@@ -165,11 +215,24 @@ public class MainActivity extends AppCompatActivity {
                 }
                 MainActivity.this.filePathCallback = filePathCallback;
 
-                Intent intent = fileChooserParams.createIntent();
+                Intent takePictureIntent = createCameraIntent();
+                Intent contentSelectionIntent = fileChooserParams.createIntent();
+
+                List<Intent> extraIntents = new ArrayList<>();
+                if (takePictureIntent != null) {
+                    extraIntents.add(takePictureIntent);
+                }
+
+                Intent chooserIntent = Intent.createChooser(contentSelectionIntent, "Pilih File atau Kamera");
+                if (!extraIntents.isEmpty()) {
+                    chooserIntent.putExtra(Intent.EXTRA_INITIAL_INTENTS, extraIntents.toArray(new Intent[0]));
+                }
+
                 try {
-                    fileChooserLauncher.launch(intent);
+                    fileChooserLauncher.launch(chooserIntent);
                 } catch (Exception e) {
                     MainActivity.this.filePathCallback = null;
+                    cameraPhotoUri = null;
                     return false;
                 }
                 return true;
@@ -179,6 +242,38 @@ public class MainActivity extends AppCompatActivity {
         swipeRefresh.setOnRefreshListener(() -> loadWebsiteWithNetworkCheck(false));
         loadWebsiteWithNetworkCheck(true);
         handleNfcIntent(getIntent());
+    }
+
+    private Intent createCameraIntent() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                != PackageManager.PERMISSION_GRANTED) {
+            return null;
+        }
+        Intent takePictureIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+        if (takePictureIntent.resolveActivity(getPackageManager()) == null) {
+            return null;
+        }
+        try {
+            File photoFile = createImageFile();
+            cameraPhotoUri = FileProvider.getUriForFile(
+                    this,
+                    getPackageName() + ".fileprovider",
+                    photoFile
+            );
+            takePictureIntent.putExtra(MediaStore.EXTRA_OUTPUT, cameraPhotoUri);
+            takePictureIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            return takePictureIntent;
+        } catch (IOException e) {
+            cameraPhotoUri = null;
+            return null;
+        }
+    }
+
+    private File createImageFile() throws IOException {
+        String timeStamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
+        String imageFileName = "PRESENSI_" + timeStamp + "_";
+        File storageDir = getExternalFilesDir(Environment.DIRECTORY_PICTURES);
+        return File.createTempFile(imageFileName, ".jpg", storageDir);
     }
 
     private void loadWebsiteWithNetworkCheck(boolean showConfirmDialog) {
@@ -200,7 +295,7 @@ public class MainActivity extends AppCompatActivity {
         if (cm == null) return false;
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            android.net.Network network = cm.getActiveNetwork();
+            Network network = cm.getActiveNetwork();
             if (network == null) return false;
             NetworkCapabilities caps = cm.getNetworkCapabilities(network);
             return caps != null && (
@@ -209,7 +304,7 @@ public class MainActivity extends AppCompatActivity {
                             || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
             );
         } else {
-            android.net.NetworkInfo info = cm.getActiveNetworkInfo();
+            NetworkInfo info = cm.getActiveNetworkInfo();
             return info != null && info.isConnected();
         }
     }
@@ -380,5 +475,20 @@ public class MainActivity extends AppCompatActivity {
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
                                            @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == PERMISSION_REQUEST_CODE && pendingWebPermissionRequest != null) {
+            boolean allGranted = true;
+            for (int result : grantResults) {
+                if (result != PackageManager.PERMISSION_GRANTED) {
+                    allGranted = false;
+                    break;
+                }
+            }
+            if (allGranted) {
+                pendingWebPermissionRequest.grant(pendingWebPermissionRequest.getResources());
+            } else {
+                pendingWebPermissionRequest.deny();
+            }
+            pendingWebPermissionRequest = null;
+        }
     }
 }
