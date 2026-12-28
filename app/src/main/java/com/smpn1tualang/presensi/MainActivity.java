@@ -3,27 +3,38 @@ package com.smpn1tualang.presensi;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.PendingIntent;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.media.AudioManager;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.nfc.NdefMessage;
 import android.nfc.NdefRecord;
 import android.nfc.NfcAdapter;
 import android.nfc.Tag;
-import android.nfc.tech.Ndef;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Parcelable;
+import android.provider.Settings;
 import android.view.View;
+import android.view.animation.Animation;
+import android.view.animation.AnimationUtils;
 import android.webkit.GeolocationPermissions;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.Toast;
 
@@ -47,8 +58,12 @@ public class MainActivity extends AppCompatActivity {
     private WebView webView;
     private ProgressBar progressBar;
     private SwipeRefreshLayout swipeRefresh;
-    private ValueCallback<Uri[]> filePathCallback;
+    private LinearLayout offlineLayout;
+    private ImageView imgOfflineAnim;
+    private Animation pulseAnim;
+    private boolean dialogShownForCurrentOffline = false;
 
+    private ValueCallback<Uri[]> filePathCallback;
     private NfcAdapter nfcAdapter;
     private PendingIntent nfcPendingIntent;
 
@@ -70,13 +85,21 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // Pastikan volume media/suara aktif dan tampilkan bilah status bawaan HP
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         setContentView(R.layout.activity_main);
 
         webView = findViewById(R.id.webView);
         progressBar = findViewById(R.id.progressBar);
         swipeRefresh = findViewById(R.id.swipeRefresh);
+        offlineLayout = findViewById(R.id.offlineLayout);
+        imgOfflineAnim = findViewById(R.id.imgOfflineAnim);
+        Button btnRetry = findViewById(R.id.btnRetry);
+        Button btnOpenSettings = findViewById(R.id.btnOpenSettings);
+
+        pulseAnim = AnimationUtils.loadAnimation(this, R.anim.pulse_offline);
+
+        btnRetry.setOnClickListener(v -> loadWebsiteWithNetworkCheck(true));
+        btnOpenSettings.setOnClickListener(v -> openInternetSettings());
 
         setupNfc();
         requestAllPermissions();
@@ -97,6 +120,18 @@ public class MainActivity extends AppCompatActivity {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 swipeRefresh.setRefreshing(false);
+                if (isNetworkConnected()) {
+                    hideOfflineState();
+                }
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                super.onReceivedError(view, request, error);
+                if (request.isForMainFrame() && !isNetworkConnected()) {
+                    swipeRefresh.setRefreshing(false);
+                    showOfflineState(true);
+                }
             }
         });
 
@@ -141,16 +176,78 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        swipeRefresh.setOnRefreshListener(() -> webView.reload());
-        webView.loadUrl(TARGET_URL);
+        swipeRefresh.setOnRefreshListener(() -> loadWebsiteWithNetworkCheck(false));
+        loadWebsiteWithNetworkCheck(true);
         handleNfcIntent(getIntent());
+    }
+
+    private void loadWebsiteWithNetworkCheck(boolean showConfirmDialog) {
+        if (!isNetworkConnected()) {
+            swipeRefresh.setRefreshing(false);
+            showOfflineState(showConfirmDialog);
+            return;
+        }
+        hideOfflineState();
+        if (webView.getUrl() == null || webView.getUrl().isEmpty()) {
+            webView.loadUrl(TARGET_URL);
+        } else {
+            webView.reload();
+        }
+    }
+
+    private boolean isNetworkConnected() {
+        ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (cm == null) return false;
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            android.net.Network network = cm.getActiveNetwork();
+            if (network == null) return false;
+            NetworkCapabilities caps = cm.getNetworkCapabilities(network);
+            return caps != null && (
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                            || caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+                            || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+            );
+        } else {
+            android.net.NetworkInfo info = cm.getActiveNetworkInfo();
+            return info != null && info.isConnected();
+        }
+    }
+
+    private void showOfflineState(boolean showConfirmDialog) {
+        offlineLayout.setVisibility(View.VISIBLE);
+        imgOfflineAnim.startAnimation(pulseAnim);
+
+        if (showConfirmDialog && !dialogShownForCurrentOffline && !isFinishing()) {
+            dialogShownForCurrentOffline = true;
+            new AlertDialog.Builder(this)
+                    .setTitle("Koneksi Internet Terputus")
+                    .setMessage("E-Presensi membutuhkan internet untuk memuat data. Sambungkan ke Wi-Fi atau data seluler sekarang?")
+                    .setPositiveButton("Sambungkan", (dialog, which) -> openInternetSettings())
+                    .setNegativeButton("Nanti", (dialog, which) -> dialog.dismiss())
+                    .show();
+        }
+    }
+
+    private void hideOfflineState() {
+        dialogShownForCurrentOffline = false;
+        imgOfflineAnim.clearAnimation();
+        offlineLayout.setVisibility(View.GONE);
+    }
+
+    private void openInternetSettings() {
+        try {
+            Intent intent = new Intent(Settings.ACTION_WIFI_SETTINGS);
+            startActivity(intent);
+        } catch (Exception e) {
+            startActivity(new Intent(Settings.ACTION_SETTINGS));
+        }
     }
 
     private void setupNfc() {
         nfcAdapter = NfcAdapter.getDefaultAdapter(this);
-        if (nfcAdapter == null) {
-            return;
-        }
+        if (nfcAdapter == null) return;
+
         Intent intent = new Intent(this, getClass()).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         int flags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                 ? PendingIntent.FLAG_MUTABLE
@@ -163,6 +260,9 @@ public class MainActivity extends AppCompatActivity {
         super.onResume();
         if (nfcAdapter != null && nfcAdapter.isEnabled() && nfcPendingIntent != null) {
             nfcAdapter.enableForegroundDispatch(this, nfcPendingIntent, null, null);
+        }
+        if (offlineLayout != null && offlineLayout.getVisibility() == View.VISIBLE && isNetworkConnected()) {
+            loadWebsiteWithNetworkCheck(false);
         }
     }
 
